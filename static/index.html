@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>CodeNoteTool - 代码学习大纲</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Microsoft YaHei",sans-serif;font-size:13px;color:#222;height:100vh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:8px;padding:6px 12px;background:#243447;color:#fff;flex-shrink:0}
+header .logo{font-weight:bold;font-size:15px;margin-right:8px;white-space:nowrap}
+#searchBox{position:relative;flex:0 1 380px}
+#platSel{padding:4px 6px;border:none;border-radius:3px;font-weight:bold;color:#243447;max-width:140px}
+#search{width:100%;padding:5px 10px;border:none;border-radius:3px}
+#searchResults{position:absolute;top:100%;left:0;right:0;background:#fff;color:#222;border:1px solid #999;border-radius:3px;max-height:300px;overflow:auto;display:none;z-index:20}
+#searchResults div{padding:5px 10px;cursor:pointer}
+#searchResults div:hover{background:#e8f1fc}
+#searchResults .fmeta{color:#888;font-size:11px;float:right}
+header button{padding:5px 11px;border:none;border-radius:3px;background:#2b7de9;color:#fff;cursor:pointer;white-space:nowrap}
+header button:hover{background:#1d64c4}
+header button.gray{background:#5a6b7d}
+#status{font-size:12px;color:#ffd47f;margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{flex:1;display:flex;min-height:0}
+/* ---------- 左栏：大纲树 ---------- */
+#left{width:360px;border-right:1px solid #ddd;display:flex;flex-direction:column;background:#fafafa;min-width:0}
+#vdrag{flex:0 0 3px;cursor:col-resize;background:#dfe5ec}
+#vdrag:hover{background:#2b7de9}
+#hdrag{flex:0 0 3px;cursor:row-resize;background:#dfe5ec}
+#hdrag:hover{background:#2b7de9}
+/* ---------- 钉住（模块内根节点形式） ---------- */
+#pinSearch{flex:1 1 100%;padding:3px 8px;border:1px solid #ccc;border-radius:3px;font-size:12px}
+.ndrow .pval{color:#666;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.ndrow .ploc{color:#999;font-size:11px;flex:0 0 auto}
+#pinResults{position:absolute;top:100%;left:0;right:0;background:#fff;color:#222;border:1px solid #999;border-radius:3px;max-height:280px;overflow:auto;display:none;z-index:30}
+#pinResults div{padding:4px 10px;cursor:pointer;font-size:12px}
+#pinResults div:hover{background:#e8f1fc}
+#pinResults .pkind{display:inline-block;border-radius:3px;padding:0 5px;font-size:10px;color:#fff;margin-right:5px}
+#pinResults .pval{color:#888;float:right;font-size:11px;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#leftHead{display:flex;gap:4px;padding:6px;border-bottom:1px solid #ddd;flex-wrap:wrap}
+#leftHead button{padding:3px 8px;border:1px solid #ccc;border-radius:3px;background:#fff;cursor:pointer;font-size:12px}
+#leftHead button:hover{background:#e8f1fc}
+#outline{flex:1;overflow:auto;padding:4px 2px 40px}
+.nd{margin:0}
+.ndrow{display:flex;align-items:flex-start;gap:2px;padding:2px 4px;border-radius:3px;cursor:default}
+.ndrow:hover{background:#eef4fc}
+.ndrow.sel{background:#d3e5fa;outline:1px solid #2b7de9}
+.ndrow{position:relative}
+.ndrow .tog{flex:0 0 16px;text-align:center;color:#2b7de9;cursor:pointer;user-select:none}
+.ndrow .tog.empty{color:#ccc;cursor:default}
+.ndrow .ttl{flex:1;min-width:0;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ndrow .ttl.isfunc{text-decoration:underline dotted #2b7de9;text-underline-offset:3px}
+.ndrow .ttl .nohint{color:#b06a00;font-size:11px;margin-left:4px}
+.ndrow .ops{position:absolute;right:2px;top:-15px;display:none;gap:1px;align-items:center;background:#fff;border:1px solid #c6d2e0;border-radius:3px;padding:0 2px;box-shadow:0 1px 4px rgba(36,52,71,.25);z-index:5}
+.ndrow:hover .ops{display:flex}
+.ndrow .ops button{border:1px solid #ccc;background:#fff;border-radius:2px;cursor:pointer;font-size:10px;padding:0 3px;line-height:12px}
+.ndrow .ops button:hover{background:#2b7de9;color:#fff;border-color:#2b7de9}
+.ndkids{margin-left:17px;border-left:1px dotted #bbb;padding-left:4px}
+.ndrow.sibhl{background:#dceafc}
+#hint{padding:10px;color:#888;font-size:12px;line-height:1.7}
+.modhead{display:flex;align-items:center;gap:4px;padding:5px 6px;background:#e8eef6;border-bottom:1px solid #d5deea;cursor:pointer}
+.modhead.active{background:#d3e5fa}
+.modhead .tog{color:#243447;width:14px;text-align:center}
+.modhead .mtitle{font-weight:bold;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.modhead .mcount{color:#888;font-size:11px;margin-right:2px}
+.modhead .ops{display:flex;gap:1px}
+.modhead .ops button{border:1px solid #bbb;background:#fff;border-radius:2px;cursor:pointer;font-size:11px;padding:0 5px;line-height:16px}
+.modhead .ops button:hover{background:#243447;color:#fff}
+/* ---------- 右栏：代码 ---------- */
+#right{flex:1;display:flex;flex-direction:column;min-width:0}
+#srcHead{padding:6px 12px;background:#eef4fc;border-bottom:1px solid #ddd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.navbtn{border:1px solid #b9c6d6;background:#fff;border-radius:3px;cursor:pointer;font-size:13px;padding:1px 8px;margin-right:4px;color:#243447}
+.navbtn:hover{background:#2b7de9;color:#fff;border-color:#2b7de9}
+.navbtn:disabled{color:#bbb;background:#f4f4f4;border-color:#ddd;cursor:default}
+.navbtn:disabled:hover{background:#f4f4f4;color:#bbb;border-color:#ddd}
+#srcHead b{font-size:14px}
+#srcHead .loc{color:#777;font-size:12px;margin-left:10px}
+#relBar{padding:5px 12px;border-bottom:1px solid #e2e2e2;background:#fbfbfb;display:flex;gap:4px;flex-wrap:wrap;align-items:flex-start;max-height:120px;overflow:auto}
+.resval{color:#2e9e5b;font-family:Consolas,monospace;font-size:12px;margin-left:16px;white-space:nowrap;user-select:none}
+.resval.nores{color:#b06a00}
+.navbtn.restoggle{font-size:11px;padding:1px 6px;margin-left:8px}
+.chip{border:1px solid #9cc3ec;background:#eef4fc;color:#1d64c4;border-radius:10px;padding:1px 8px;cursor:pointer;font-size:12px;white-space:nowrap}
+.chip:hover{background:#2b7de9;color:#fff}
+.chip.caller{border-color:#c8a97c;background:#faf3e6;color:#8a6d3b}
+.chip.caller:hover{background:#b8862f;color:#fff}
+.chip.unknown{border-color:#ddd;background:#f4f4f4;color:#999;cursor:help}
+.relLabel{color:#888;font-size:12px;padding:1px 2px}
+#codeWrap{flex:1;overflow:auto;background:#fbfbfb;position:relative}
+#code{font-family:Consolas,monospace;font-size:12.5px;line-height:1.5;min-width:100%;width:max-content;padding:6px 0 60px}
+.lnrow{display:flex}
+.lnrow:hover{background:#f2f7ff}
+.lnrow.hl{background:#fff8d6}
+.lnum{flex:0 0 52px;text-align:right;padding-right:10px;color:#b0b8c0;user-select:none}
+.lcode{white-space:pre;padding-right:24px}
+.flink{color:#1d64c4;text-decoration:underline;cursor:pointer;text-underline-offset:2px}
+.flink:hover{background:#2b7de9;color:#fff}
+.lnote{background:#fff7d6;border-left:3px solid #e6b800;margin:2px 0 2px 52px;padding:3px 10px;font-family:inherit;white-space:pre-wrap;border-radius:0 4px 4px 0;max-width:900px}
+.lnote .lnomark{color:#a07800;font-size:11px;margin-right:6px;user-select:none}
+.lnoteEdit{margin:2px 0 2px 52px;max-width:900px}
+.lnoteEdit textarea{width:100%;height:54px;padding:5px 8px;border:1px solid #e6b800;border-radius:3px;font-family:inherit;font-size:12.5px}
+.lnoteEdit .btns{margin-top:3px;display:flex;gap:5px}
+.lnoteEdit button{padding:2px 10px;border:none;border-radius:3px;cursor:pointer}
+.lnoteEdit .save{background:#2e9e5b;color:#fff}
+.lnoteEdit .del{background:#eee;color:#a00}
+.lnoteEdit .cancel{background:#eee}
+/* ---------- 备注/工具 ---------- */
+#noteBar{border-top:none;background:#fff;padding:6px 12px;flex:0 0 auto;height:240px;display:flex;flex-direction:column;gap:6px}
+#noteBar .cap{font-size:12px;color:#666;margin-bottom:3px;display:flex;justify-content:space-between;align-items:center}
+#fnNote{width:100%;flex:1 1 auto;min-height:60px;padding:5px 8px;border:1px solid #ccc;border-radius:3px;font-family:inherit;font-size:12.5px;resize:none}
+#addToOutline{float:right;padding:2px 10px;border:none;border-radius:3px;background:#2b7de9;color:#fff;cursor:pointer}
+#addToOutline:hover{background:#1d64c4}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#243447;color:#fff;padding:7px 18px;border-radius:4px;display:none;z-index:99;font-size:13px}
+#loading{position:fixed;top:10px;right:18px;background:#243447;color:#ffd47f;padding:6px 14px;border-radius:4px;display:none;z-index:9}
+.muted{color:#999}
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">📓 CodeNoteTool</span>
+  <select id="platSel" title="切换平台（每个平台独立的大纲和笔记）" onchange="switchPlatform(this.value)"></select>
+  <button class="gray" onclick="addPlatform()" title="新建平台（如 CTMM2 / GEN6）">＋平台</button>
+  <div id="searchBox">
+    <input id="search" placeholder="搜索函数…（回车打开第一个）" spellcheck="false" autocomplete="off">
+    <div id="searchResults"></div>
+  </div>
+  <input type="text" id="dir" style="flex:0 1 340px;padding:4px 8px;border:none;border-radius:3px" spellcheck="false">
+  <button onclick="changeDir()">切换目录</button>
+  <button class="gray" onclick="rebuild()">重建索引</button>
+  <button onclick="exportOutline()">导出学习大纲(MD)</button>
+  <button onclick="exportOutline(true)">导出分享版(带源码)</button>
+  <span id="status"></span>
+</header>
+<main>
+  <aside id="left">
+    <div id="leftHead">
+      <button onclick="addModule()">＋ 新建模块</button>
+      <button onclick="outlineOp('collapse_all')">⇤ 全部折叠</button>
+      <button onclick="outlineOp('expand_all')">⇥ 全部展开</button>
+      <div style="position:relative;flex:1 1 100%">
+        <input id="pinSearch" placeholder="搜索常量/函数 → 钉到活动模块（先点模块标题选中）" spellcheck="false" autocomplete="off">
+        <div id="pinResults"></div>
+      </div>
+    </div>
+    <div id="outline"><div id="hint">
+      还没有大纲。开始你的学习路径：<br>
+      ① 顶部搜索 <b>main</b> 打开源码 → 点“<b>加入大纲</b>”；<br>
+      ② 源码里点击被调用的函数名继续下钻 → 再点“加入大纲”挂为子节点；<br>
+      ③ 在代码任意一行上点击，直接写行级批注。
+    </div></div>
+  </aside>
+  <div id="vdrag" title="拖动调整左栏宽度（双击恢复默认）"></div>
+  <section id="right">
+    <div id="srcHead"><span class="muted">左侧点击大纲节点，或顶部搜索函数</span></div>
+    <div id="relBar" style="display:none"></div>
+    <div id="codeWrap"><div id="code"><span class="muted">　</span></div></div>
+    <div id="hdrag" title="拖动调整备注区高度（双击恢复默认）"></div>
+    <div id="noteBar">
+      <div class="cap">
+        <span>函数备注（自动保存）</span>
+        <button id="addToOutline" onclick="addToOutline()" style="display:none">➕ 加入大纲</button>
+      </div>
+      <textarea id="fnNote" placeholder="这个函数的作用、要点…" disabled></textarea>
+    </div>
+  </section>
+</main>
+<div id="loading">解析中…</div>
+<div id="toast"></div>
+<script>
+let KNOWN = new Set();          // 索引中的函数名
+let modules = [];               // 功能模块（OS/CAN/DEM…），各含一棵根节点树
+let activeModuleId = null;      // 未选中节点时“加入大纲”默认落到的模块
+let selectedId = null;          // 大纲中选中的节点 id
+let current = null;             // 当前打开的函数
+let currentFromId = null;       // 从哪个大纲节点打开的
+let lineEditLine = null;        // 正在编辑的行号
+let lastCodeData = null;        // 缓存当前函数数据（重渲染行批注用）
+let showRes = true;             // 常量视图行内解析值开关
+let currentNoteAt = {};         // 显示行号 → {orig, note, cur}
+const LVL_COLORS = ["#2b7de9","#2e9e5b","#e67e22","#8e44ad","#e05f6f","#0097a7","#7a8a99"];  // 层级引导线循环配色
+let mouseDownLine = null;       // 按下鼠标所在行（区分拖选与单击）
+
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const enc = encodeURIComponent;
+
+async function api(path, opts){
+  const r = await fetch(path, opts);
+  const j = await r.json();
+  if(!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+function toast(msg){
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(toast._t); toast._t = setTimeout(()=>t.style.display="none", 2600);
+}
+
+/* ============ 初始化 ============ */
+async function init(){
+  let s;
+  try{
+    s = await api("/api/state");
+  }catch(e){
+    $("status").textContent = "连接服务失败，2 秒后重试…";
+    setTimeout(()=>init(), 2000);
+    return;
+  }
+  if(s.building){
+    $("status").textContent = "索引解析中…（" + s.analyze_dir + "）";
+    $("loading").style.display = "block";
+    setTimeout(init, 2000);
+    return;
+  }
+  $("loading").style.display = "none";
+  KNOWN = new Set(s.names);
+  $("dir").value = s.analyze_dir;
+  $("platSel").innerHTML = s.platforms.map(p=>`<option ${p===s.active_platform?"selected":""}>${p}</option>`).join("");
+  $("status").textContent = `平台「${s.active_platform}」 · ${s.total_functions} 个函数 / ${s.files_count} 个文件`;
+  try{
+    const o = await api("/api/outline");
+    modules = o.modules || [];
+    if(modules.length && !modules.find(m=>m.id===activeModuleId)) activeModuleId = modules[0].id;
+    renderOutline();
+  }catch(e){
+    $("status").textContent = "加载大纲失败：" + e.message;
+  }
+}
+
+async function switchPlatform(name){
+  if(!name) return;
+  await api("/api/platforms", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({op:"switch", name})});
+  location.reload();   // 换平台 = 换大纲/笔记/索引，整页刷新最可靠
+}
+async function addPlatform(){
+  const name = prompt("新平台名称（如：GEN6）：");
+  if(!name || !name.trim()) return;
+  try{
+    await api("/api/platforms", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({op:"add", name: name.trim()})});
+    toast("平台「" + name.trim() + "」已创建，当前索引沿用原目录，可粘贴新目录后点“切换目录”");
+    await init();
+  }catch(e){ alert("创建失败：" + e.message); }
+}
+
+/* ============ 钉住（模块内根节点形式） ============ */
+function renderPinRoot(mod, kind, title){
+  const pins = mod.pins || {consts: {items: []}, funcs: {items: []}};
+  const sec = pins[kind] || {collapsed: false, items: []};
+  const wrap = document.createElement("div");
+  wrap.className = "nd";
+  const row = document.createElement("div");
+  row.className = "ndrow";
+  const tog = document.createElement("span");
+  tog.className = "tog" + (sec.items.length ? "" : " empty");
+  tog.textContent = sec.items.length ? (sec.collapsed ? "▸" : "▾") : "·";
+  tog.onclick = e => { e.stopPropagation(); outlineOp("pin_toggle", {module_id: mod.id, kind}); };
+  const ttl = document.createElement("span");
+  ttl.className = "ttl";
+  ttl.innerHTML = esc(title) + ` <span class="ploc">(${sec.items.length})</span>`;
+  ttl.onclick = e => { e.stopPropagation(); outlineOp("pin_toggle", {module_id: mod.id, kind}); };
+  row.appendChild(tog); row.appendChild(ttl);
+  wrap.appendChild(row);
+  if(sec.items.length && !sec.collapsed){
+    const kd = document.createElement("div");
+    kd.className = "ndkids";
+    kd.style.borderLeftColor = LVL_COLORS[1];
+    sec.items.forEach(it0=>{
+      const name = typeof it0 === "string" ? it0 : it0.name;
+      const info = typeof it0 === "string" ? null : it0;
+      const r2 = document.createElement("div");
+      r2.className = "ndrow";
+      const t2 = document.createElement("span");
+      t2.className = "ttl";
+      if(kind === "consts"){
+        t2.textContent = name;
+        t2.title = info && info.ok ? (info.value || "") + "   @" + info.file + ":" + info.line : "（未索引）";
+        t2.onclick = e => { e.stopPropagation(); openConst(name, null); };
+      } else {
+        t2.textContent = name;
+        t2.title = info && info.ok ? "@" + info.file + ":" + info.line : "（未索引）";
+        t2.onclick = e => { e.stopPropagation(); openFunc(name, null); };
+      }
+      const ops = document.createElement("span");
+      ops.className = "ops";
+      const del = document.createElement("button");
+      del.textContent = "✕"; del.title = "移除";
+      del.onclick = e => { e.stopPropagation(); outlineOp("pin_remove", {module_id: mod.id, kind, name}); };
+      ops.appendChild(del);
+      r2.appendChild(t2); r2.appendChild(ops);
+      kd.appendChild(r2);
+    });
+    wrap.appendChild(kd);
+  }
+  return wrap;
+}
+
+/* 钉住搜索（常量+函数一起搜，加入活动模块） */
+const pinSearchEl = $("pinSearch"), pinResEl = $("pinResults");
+pinSearchEl.addEventListener("input", async ()=>{
+  const q = pinSearchEl.value.trim().replace(/[()]/g, "");
+  if(!q){ pinResEl.style.display = "none"; return; }
+  let consts = [], funcs = [];
+  try{
+    [consts, funcs] = await Promise.all([
+      api(`/api/search_consts?q=${enc(q)}`),
+      api(`/api/functions?q=${enc(q)}`)
+    ]);
+  }catch(e){ return; }
+  pinResEl.innerHTML = "";
+  const addItem = (label, color, name, meta)=>{
+    const d = document.createElement("div");
+    d.innerHTML = `<span class="pkind" style="background:${color}">${label}</span>${esc(name)}<span class="pval">${esc(meta)}</span>`;
+    d.onclick = ()=>{
+      pinResEl.style.display = "none"; pinSearchEl.value = "";
+      if(!modules.length){ alert("请先“＋ 新建模块”"); return; }
+      const mod = modules.find(m=>m.id===activeModuleId) || modules[0];
+      outlineOp("pin_add", {module_id: mod.id, kind: label === "常量" ? "consts" : "funcs", name})
+        .then(()=>toast("已钉到模块「" + mod.title + "」"));
+    };
+    pinResEl.appendChild(d);
+  };
+  consts.slice(0, 20).forEach(c=>addItem("常量", "#8e44ad", c.name, (c.value||"").slice(0, 40) + "  " + c.file + ":" + c.line));
+  funcs.slice(0, 20).forEach(f=>addItem("函数", "#2b7de9", f.name, f.file + ":" + f.line));
+  if(!consts.length && !funcs.length) pinResEl.innerHTML = `<div class="muted">（无匹配）</div>`;
+  pinResEl.style.display = "block";
+});
+pinSearchEl.addEventListener("keydown", e=>{ if(e.key === "Escape") pinResEl.style.display = "none"; });
+document.addEventListener("click", e=>{
+  if(!pinSearchEl.contains(e.target) && !pinResEl.contains(e.target)) pinResEl.style.display = "none";
+});
+
+/* ============ 大纲树 ============ */
+function renderOutline(){
+  const box = $("outline");
+  box.innerHTML = "";
+  if(!modules.length){
+    box.innerHTML = `<div id="hint">还没有大纲。开始你的学习路径：<br>
+      ① 点上方“<b>＋ 新建模块</b>”建一个功能模块（如 OS / CAN / DEM）；<br>
+      ② 在模块标题上点“<b>＋根</b>”加入入口函数（或搜索函数后点“加入大纲”）；<br>
+      ③ 源码里点击被调用的函数名继续下钻 → 再点“加入大纲”挂为子节点；<br>
+      ④ 在代码任意一行上点击，直接写行级批注。</div>`;
+    return;
+  }
+  modules.forEach(mod => box.appendChild(renderModule(mod)));
+}
+
+function renderModule(mod){
+  const wrap = document.createElement("div");
+  wrap.className = "mod";
+  const head = document.createElement("div");
+  head.className = "modhead" + (mod.id === activeModuleId ? " active":"");
+  const tog = document.createElement("span");
+  tog.className = "tog";
+  tog.textContent = mod.collapsed ? "▸" : "▾";
+  const ttl = document.createElement("span");
+  ttl.className = "mtitle";
+  ttl.textContent = mod.title;
+  const cnt = document.createElement("span");
+  cnt.className = "mcount";
+  cnt.textContent = "(" + (mod.nodes || []).length + ")";
+  const ops = document.createElement("span");
+  ops.className = "ops";
+  [["＋根","添加根节点",()=>addRootIn(mod)],
+   ["✎","重命名模块",()=>renameModule(mod)],
+   ["✕","删除整个模块",()=>deleteModule(mod)]]
+   .forEach(([sym,tip,fn])=>{
+     const b = document.createElement("button");
+     b.textContent = sym; b.title = tip;
+     b.onclick = e => { e.stopPropagation(); fn(); };
+     ops.appendChild(b);
+   });
+  tog.onclick = e => { e.stopPropagation(); toggleModule(mod); };
+  head.onclick = () => { activeModuleId = mod.id; renderOutline(); };
+  head.appendChild(tog); head.appendChild(ttl); head.appendChild(cnt); head.appendChild(ops);
+  wrap.appendChild(head);
+  if(!mod.collapsed){
+    const box = document.createElement("div");
+    box.appendChild(renderPinRoot(mod, "consts", "常量"));
+    box.appendChild(renderPinRoot(mod, "funcs", "函数"));
+    (mod.nodes || []).forEach(n => box.appendChild(renderNode(n, 0)));
+    wrap.appendChild(box);
+  }
+  return wrap;
+}
+
+function renderNode(node, depth){
+  const wrap = document.createElement("div");
+  wrap.className = "nd";
+  const row = document.createElement("div");
+  row.className = "ndrow" + (node.id === selectedId ? " sel":"");
+  const kids = node.children || [];
+  const tog = document.createElement("span");
+  tog.className = "tog" + (kids.length ? "" : " empty");
+  tog.textContent = kids.length ? (node.collapsed ? "▸" : "▾") : "·";
+  tog.onclick = e => { e.stopPropagation(); outlineOp("toggle", {id: node.id}); };
+  const ttl = document.createElement("span");
+  ttl.className = "ttl";
+  const isFunc = KNOWN.has(node.title);
+  if(isFunc) ttl.classList.add("isfunc");
+  ttl.innerHTML = esc(node.title) + (isFunc ? "" : '<span class="nohint">（未索引）</span>');
+  ttl.title = isFunc ? "点击打开源码" : "双击重命名";
+  ttl.onclick = e => { e.stopPropagation(); selectNode(node.id); if(isFunc) openFunc(node.title, node.id); };
+  ttl.ondblclick = e => { e.stopPropagation(); renameNode(node); };
+  const ops = document.createElement("span");
+  ops.className = "ops";
+  [["＋","添加子节点",()=>addChild(node)],
+   ["✎","重命名",()=>renameNode(node)],
+   ["↑","上移",()=>outlineOp("move",{id:node.id, dir:"up"})],
+   ["↓","下移",()=>outlineOp("move",{id:node.id, dir:"down"})],
+   ["→","降级",()=>outlineOp("indent",{id:node.id})],
+   ["←","升级",()=>outlineOp("outdent",{id:node.id})],
+   ["✕","删除",()=>outlineOp("delete",{id:node.id})]]
+   .forEach(([sym,tip,fn])=>{
+     const b = document.createElement("button");
+     b.textContent = sym; b.title = tip;
+     b.onclick = e => { e.stopPropagation(); fn(); };
+     ops.appendChild(b);
+   });
+  row.appendChild(tog); row.appendChild(ttl); row.appendChild(ops);
+  wrap.appendChild(row);
+  if(kids.length && !node.collapsed){
+    const kd = document.createElement("div");
+    kd.className = "ndkids";
+    kd.style.borderLeftColor = LVL_COLORS[depth % LVL_COLORS.length];
+    kids.forEach(c => kd.appendChild(renderNode(c, depth+1)));
+    wrap.appendChild(kd);
+  }
+  return wrap;
+}
+
+async function outlineOp(op, opts={}){
+  const body = Object.assign({op}, opts);
+  const r = await api("/api/outline", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+  modules = r.modules || [];
+  if(r.message && r.message !== "ok") toast(r.message);
+  if(modules.length && !modules.find(m=>m.id===activeModuleId)) activeModuleId = modules[0].id;
+  renderOutline();
+  return r;
+}
+function addModule(){
+  const t = prompt("模块名称（如：OS / CAN / DEM）：");
+  if(!t || !t.trim()) return;
+  outlineOp("add_module", {title: t.trim()}).then(()=>{ activeModuleId = (modules[modules.length-1]||{}).id; renderOutline(); });
+}
+function renameModule(mod){
+  const t = prompt("重命名模块：", mod.title);
+  if(!t || !t.trim() || t.trim() === mod.title) return;
+  outlineOp("rename_module", {id: mod.id, title: t.trim()});
+}
+function deleteModule(mod){
+  if(!confirm("删除模块「" + mod.title + "」及其全部大纲节点？")) return;
+  outlineOp("delete_module", {id: mod.id});
+}
+function toggleModule(mod){ activeModuleId = mod.id; outlineOp("toggle_module", {id: mod.id}); }
+function addRootIn(mod){
+  activeModuleId = mod.id;
+  const t = prompt("在模块「" + mod.title + "」中添加根节点（函数名或任意文字）：");
+  if(!t || !t.trim()) return;
+  outlineOp("add_root", {module_id: mod.id, title: t.trim()});
+}
+function addChild(node){
+  const t = prompt("添加子节点（函数名或任意文字）：");
+  if(!t || !t.trim()) return;
+  outlineOp("add_child", {id: node.id, title: t.trim()});
+}
+function renameNode(node){
+  const t = prompt("重命名节点：", node.title);
+  if(!t || !t.trim() || t.trim() === node.title) return;
+  outlineOp("rename", {id: node.id, title: t.trim()});
+}
+function selectNode(id){ selectedId = id; renderOutline(); }
+
+/* ============ 函数打开与源码渲染 ============ */
+let histBack = [];   // 后退栈 [{type, name, fromId}]
+let histFwd = [];    // 前进栈
+let currentType = "func";   // func | const
+let currentConst = null;    // 当前打开的常量名
+
+async function openFunc(name, fromId, nav){
+  await openItem("func", name, fromId, nav);
+}
+async function openConst(name, fromId, nav){
+  await openItem("const", name, fromId, nav);
+}
+function snap(){
+  return {type: currentType, name: currentType === "func" ? current : currentConst, fromId: currentFromId};
+}
+async function openItem(type, name, fromId, nav){
+  // nav 不传 = 新跳转（入历史）；"back"/"forward" = 沿历史导航（不入历史）
+  if(!nav){
+    const hasCur = currentType === "func" ? !!current : !!currentConst;
+    if(hasCur){
+      histBack.push(snap());
+      histFwd = [];
+    }
+  } else if(nav === "back"){
+    if(!histBack.length) return;
+    histFwd.push(snap());
+    const it = histBack.pop();
+    type = it.type; name = it.name; fromId = it.fromId;
+  } else if(nav === "forward"){
+    if(!histFwd.length) return;
+    histBack.push(snap());
+    const it = histFwd.pop();
+    type = it.type; name = it.name; fromId = it.fromId;
+  }
+  lineEditLine = null;
+  const navHtml =
+    `<button class="navbtn" id="navBack" title="后退 (Alt+←)" ${histBack.length?"":"disabled"}>⬅</button>` +
+    `<button class="navbtn" id="navFwd" title="前进 (Alt+→)" ${histFwd.length?"":"disabled"}>➡</button>`;
+  if(type === "const"){
+    currentType = "const"; current = null; currentConst = name; currentFromId = fromId || null;
+    const c = await api(`/api/const/${enc(name)}`);
+    $("srcHead").innerHTML = navHtml +
+      `<b>${esc(c.name)}</b><span class="loc">${esc(c.file)} · 第 ${c.line}–${c.end_line} 行 · ${c.kind==="macro"?"宏":c.kind==="macro_func"?"函数宏":"常量"}</span>`;
+    $("relBar").style.display = "none";
+    $("addToOutline").style.display = "none";
+    $("fnNote").disabled = true;
+    $("fnNote").value = "";
+    // 行内解析值：字段 → 行号映射
+    const resolved_at = {};
+    (c.fields || []).forEach(fd=>{
+      if(fd.resolved !== null && fd.resolved !== undefined && fd.line){
+        (resolved_at[fd.line] = resolved_at[fd.line] || []).push(
+          {text: (fd.field ? fd.field + " = " : "") + fd.resolved + " (0x" + fd.resolved.toString(16).toUpperCase() + ")",
+           raw: fd.raw, field: fd.field});
+      }
+    });
+    if(c.resolved !== null && c.resolved !== undefined && c.resolved_line){
+      resolved_at[c.resolved_line] = [{text: c.name + " = " + c.resolved + " (0x" + c.resolved.toString(16).toUpperCase() + ")", raw: c.value}];
+    }
+    lastCodeData = {name: c.name, file: c.file, line: c.line, end_line: c.end_line,
+                    source: c.source, line_notes: {}, resolved_at: resolved_at, is_const: true};
+    $("srcHead").innerHTML += `<button class="navbtn restoggle" id="resToggle" title="显示/隐藏行内解析值">解析值:开</button>`;
+    $("resToggle").onclick = ()=>{ showRes = !showRes; $("resToggle").textContent = "解析值:" + (showRes?"开":"关"); renderCode(lastCodeData); };
+    renderCode(lastCodeData);
+    updateNavButtons();
+    return;
+  }
+  currentType = "func";
+  current = name;
+  currentConst = null;
+  currentFromId = fromId || null;
+  const f = await api(`/api/func/${enc(name)}`);
+  lastCodeData = f;
+  $("srcHead").innerHTML = navHtml +
+    `<b>${esc(f.name)}</b><span class="loc">${esc(f.file)} · 第 ${f.line}–${f.end_line} 行</span>`;
+  $("navBack").onclick = ()=>openFunc(null, null, "back");
+  $("navFwd").onclick = ()=>openFunc(null, null, "forward");
+  if(fromId && nav){ selectNode(fromId); }   // 历史导航时同步恢复大纲选中
+  else if(nav){ selectNode(null); }
+  $("addToOutline").style.display = "";
+  $("fnNote").disabled = false;
+  $("fnNote").value = f.note || "";
+  renderRelBar(f);
+  renderCode(f);
+  updateNavButtons();
+}
+
+function updateNavButtons(){
+  const b = $("navBack"), w = $("navFwd");
+  if(b) b.disabled = !histBack.length;
+  if(w) w.disabled = !histFwd.length;
+}
+
+function renderRelBar(f){
+  const bar = $("relBar");
+  bar.style.display = "flex";
+  bar.innerHTML = "";
+  const mkLabel = t => { const s = document.createElement("span"); s.className="relLabel"; s.textContent = t; return s; };
+  bar.appendChild(mkLabel("调用了↓"));
+  if(!f.callees.length) bar.appendChild(mkLabel("（无）"));
+  f.callees.forEach(c=>{
+    const ch = document.createElement("span");
+    ch.className = "chip";
+    ch.textContent = `${c.name}${c.count?` ×${c.count}`:""}`;
+    ch.onclick = ()=>openFunc(c.name, currentFromId);
+    bar.appendChild(ch);
+  });
+  bar.appendChild(mkLabel("被调用↑"));
+  if(!f.callers.length) bar.appendChild(mkLabel("（无）"));
+  f.callers.forEach(c=>{
+    const ch = document.createElement("span");
+    ch.className = "chip caller";
+    ch.textContent = c.name;
+    ch.onclick = ()=>openFunc(c.name, currentFromId);
+    bar.appendChild(ch);
+  });
+  if(f.unknown && f.unknown.length){
+    const ch = document.createElement("span");
+    ch.className = "chip unknown";
+    ch.title = "宏或函数指针调用，索引无法识别，需人工分析";
+    ch.textContent = "⚠ 未识别调用 " + f.unknown.length;
+    ch.onclick = ()=>alert("未自动识别的调用（宏/函数指针）：\n\n" + f.unknown.join("\n"));
+    bar.appendChild(ch);
+  }
+}
+
+function renderCode(f){
+  const lines = f.source.split("\n");
+  const frag = document.createDocumentFragment();
+  // 行批注 {原始行号:{note,cur}} → 计算显示位置（漂移自动跟随）
+  currentNoteAt = {};
+  Object.keys(f.line_notes || {}).forEach(k=>{
+    const orig = parseInt(k);
+    const info = f.line_notes[k] || {};
+    const pos = (info.cur === null || info.cur === undefined) ? orig : info.cur;
+    currentNoteAt[pos] = {orig, note: info.note || "", cur: (info.cur === undefined ? orig : info.cur)};
+  });
+  lines.forEach((ln, i)=>{
+    const lineNo = f.line + i;
+    frag.appendChild(makeLineRow(f, lineNo, ln, f.resolved_at && f.resolved_at[lineNo]));
+    if(currentNoteAt[lineNo]) frag.appendChild(makeNoteBlock(f, lineNo, currentNoteAt[lineNo]));
+    if(lineEditLine === lineNo) frag.appendChild(makeLineEdit(f, lineNo));
+  });
+  const code = $("code");
+  const wrap = $("codeWrap");
+  const keepScroll = wrap.scrollTop;
+  code.innerHTML = "";
+  code.appendChild(frag);
+  wrap.scrollTop = keepScroll;
+}
+
+function codeHtml(ln){
+  // 函数名（索引内）渲染为链接；其余按纯文本
+  const e = esc(ln);
+  return e.replace(/([A-Za-z_]\w*)(?=\s*\()/g, (m)=>{
+    return KNOWN.has(m) ? `<span class="flink" data-f="${m}">${m}</span>` : m;
+  });
+}
+
+function makeLineRow(f, lineNo, ln, resInfo){
+  const row = document.createElement("div");
+  row.className = "lnrow";
+  row.dataset.line = lineNo;
+  const num = document.createElement("span");
+  num.className = "lnum"; num.textContent = lineNo;
+  const code = document.createElement("span");
+  code.className = "lcode"; code.innerHTML = codeHtml(ln) || " ";
+  row.appendChild(num); row.appendChild(code);
+  if(resInfo && showRes){
+    const rv = document.createElement("span");
+    rv.className = "resval";
+    rv.textContent = "⟶ " + resInfo.map(x=>x.text).join("  ");
+    rv.title = resInfo.map(x=>(x.field ? x.field + ": " : "") + (x.raw || "")).join("\n");
+    row.appendChild(rv);
+  }
+  row.onclick = e=>{
+    if(e.target.classList.contains("flink")) return;
+    // 拖选复制不弹批注框：有文字选区，或按下/松开不在同一行
+    const sel = String(window.getSelection ? window.getSelection() : "");
+    if(sel.length > 0) return;
+    if(mouseDownLine !== null && mouseDownLine !== lineNo) return;
+    lineEditLine = (lineEditLine === lineNo) ? null : lineNo;
+    renderCode(lastCodeData);
+  };
+  return row;
+}
+
+function makeNoteBlock(f, lineNo, text){
+  const d = document.createElement("div");
+  d.className = "lnote";
+  const mark = document.createElement("span");
+  mark.className = "lnomark";
+  const entry = currentNoteAt[lineNo];
+  let label = "✎ L" + entry.orig;
+  if(entry.cur && entry.cur !== entry.orig) label += " →L" + entry.cur;
+  if(entry.cur === null) label = "⚠ L" + entry.orig + "（原语句已变更）";
+  mark.textContent = label;
+  mark.style.cursor = "pointer";
+  mark.onclick = ()=>{ lineEditLine = lineNo; renderCode(lastCodeData); };
+  const body = document.createElement("span");
+  body.textContent = entry.note;
+  d.appendChild(mark); d.appendChild(body);
+  return d;
+}
+
+function makeLineEdit(f, lineNo){
+  const d = document.createElement("div");
+  d.className = "lnoteEdit";
+  const ta = document.createElement("textarea");
+  ta.placeholder = "这一行的笔记…（空内容=删除批注）";
+  const entry = currentNoteAt[lineNo];   // 已有批注（可能已漂移到本行显示）
+  const editOrig = entry ? entry.orig : lineNo;
+  if(entry) ta.value = entry.note;
+  ta.onclick = e=>e.stopPropagation();
+  const btns = document.createElement("div");
+  btns.className = "btns";
+  const save = document.createElement("button");
+  save.className = "save"; save.textContent = "保存批注";
+  save.onclick = async e=>{
+    e.stopPropagation();
+    const body = {func: f.name, line: editOrig, text: ta.value};
+    if(entry){
+      if(entry.cur && entry.cur !== entry.orig) body.reanchor_to = entry.cur;
+      if(entry.cur === null) body.no_anchor = true;
+    }
+    await api("/api/line_note", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(body)});
+    lineEditLine = null;
+    lastCodeData = await api(`/api/func/${enc(f.name)}`);
+    renderCode(lastCodeData);
+    toast("批注已保存");
+  };
+  const del = document.createElement("button");
+  del.className = "del"; del.textContent = "删除";
+  del.onclick = async e=>{
+    e.stopPropagation();
+    await api("/api/line_note", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({func: f.name, line: editOrig, text: ""})});
+    lineEditLine = null;
+    lastCodeData = await api(`/api/func/${enc(f.name)}`);
+    renderCode(lastCodeData);
+  };
+  const cancel = document.createElement("button");
+  cancel.className = "cancel"; cancel.textContent = "取消";
+  cancel.onclick = e=>{ e.stopPropagation(); lineEditLine = null; renderCode(lastCodeData); };
+  btns.appendChild(save); btns.appendChild(del); btns.appendChild(cancel);
+  d.appendChild(ta); d.appendChild(btns);
+  setTimeout(()=>ta.focus(), 30);
+  return d;
+}
+
+/* 代码内函数名点击 → 跳转 */
+$("code").addEventListener("mousedown", e=>{
+  const row = e.target.closest ? e.target.closest(".lnrow") : null;
+  mouseDownLine = row ? parseInt(row.dataset.line) : null;
+});
+$("code").addEventListener("click", e=>{
+  const t = e.target;
+  if(t.classList && t.classList.contains("flink")){
+    openFunc(t.dataset.f, currentFromId);
+  }
+});
+
+/* 函数备注自动保存 */
+let noteTimer = null;
+$("fnNote").addEventListener("input", ()=>{
+  if(!current || currentType !== "func") return;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(async ()=>{
+    await api("/api/note", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({func: current, note: $("fnNote").value})});
+    toast("函数备注已保存");
+  }, 900);
+});
+
+/* ============ 加入大纲 ============ */
+async function addToOutline(){
+  if(!current || currentType !== "func") return;
+  let parentId = selectedId;
+  if(parentId){
+    const r = await outlineOp("add_child", {id: parentId, title: current});
+    toast("已挂到大纲选中节点下");
+  } else {
+    let mod = modules.find(m=>m.id===activeModuleId) || modules[0];
+    if(!mod){
+      const r = await outlineOp("add_module", {title: "默认模块"});
+      mod = modules[0]; activeModuleId = mod.id;
+    }
+    await outlineOp("add_root", {module_id: mod.id, title: current});
+    toast("已加为模块「" + mod.title + "」的根节点");
+  }
+}
+
+/* ============ 搜索 ============ */
+const searchEl = $("search"), resEl = $("searchResults");
+searchEl.addEventListener("input", async ()=>{
+  const q = searchEl.value.trim().replace(/[()]/g, "");
+  if(!q){ resEl.style.display = "none"; return; }
+  const list = await api(`/api/functions?q=${enc(q)}`);
+  resEl.innerHTML = "";
+  list.slice(0,30).forEach(f=>{
+    const d = document.createElement("div");
+    d.innerHTML = `${esc(f.name)}<span class="fmeta">${esc(f.file)}:${f.line}</span>`;
+    d.onclick = ()=>{ resEl.style.display="none"; searchEl.value = f.name; openFunc(f.name, null); };
+    resEl.appendChild(d);
+  });
+  if(!list.length) resEl.innerHTML = `<div class="muted">（无匹配）</div>`;
+  resEl.style.display = "block";
+});
+searchEl.addEventListener("keydown", e=>{
+  if(e.key === "Enter"){
+    const first = resEl.querySelector("div");
+    if(first) first.click();
+  }
+  if(e.key === "Escape") resEl.style.display = "none";
+});
+document.addEventListener("click", e=>{
+  if(!$("searchBox").contains(e.target)) resEl.style.display = "none";
+});
+
+/* Alt+← / Alt+→ 后退、前进 */
+document.addEventListener("keydown", e=>{
+  if(!e.altKey) return;
+  if(e.key === "ArrowLeft"){ e.preventDefault(); openFunc(null, null, "back"); }
+  if(e.key === "ArrowRight"){ e.preventDefault(); openFunc(null, null, "forward"); }
+});
+
+/* 悬停高亮同级兄弟（同一个父节点下的所有直接孩子） */
+const outlineEl = $("outline");
+function clearSibHl(){
+  outlineEl.querySelectorAll(".ndrow.sibhl").forEach(el=>el.classList.remove("sibhl"));
+}
+outlineEl.addEventListener("mouseover", e=>{
+  const row = e.target.closest ? e.target.closest(".ndrow") : null;
+  clearSibHl();
+  if(!row) return;
+  const nd = row.parentElement;
+  if(!nd || !nd.classList.contains("nd")) return;
+  const group = nd.parentElement;      // .ndkids 或 模块内容盒
+  if(!group) return;
+  group.querySelectorAll(":scope > .nd > .ndrow").forEach(r=>r.classList.add("sibhl"));
+});
+outlineEl.addEventListener("mouseleave", clearSibHl);
+
+/* ============ 面板尺寸拖动（左栏宽度 / 备注区高度，记忆在浏览器本地） ============ */
+const leftEl = $("left"), noteBarEl = $("noteBar");
+function applyLeftW(w){
+  w = Math.max(230, Math.min(720, w));
+  leftEl.style.width = w + "px";
+  try{ localStorage.setItem("cnt_leftW", w); }catch(err){}
+}
+function applyNoteH(h){
+  h = Math.max(110, Math.min(Math.round(window.innerHeight * 0.75), h));
+  noteBarEl.style.height = h + "px";
+  try{ localStorage.setItem("cnt_noteH", h); }catch(err){}
+}
+(function initPanelSizes(){
+  try{
+    const lw = parseInt(localStorage.getItem("cnt_leftW"));
+    if(lw) applyLeftW(lw);
+    const nh = parseInt(localStorage.getItem("cnt_noteH"));
+    if(nh) applyNoteH(nh);
+  }catch(err){}
+})();
+(function setupPanelDrag(){
+  let mode = null, startPos = 0, startVal = 0;
+  $("vdrag").addEventListener("mousedown", e=>{ mode = "w"; startPos = e.clientX; startVal = leftEl.offsetWidth; e.preventDefault(); });
+  $("hdrag").addEventListener("mousedown", e=>{ mode = "h"; startPos = e.clientY; startVal = noteBarEl.offsetHeight; e.preventDefault(); });
+  window.addEventListener("mousemove", e=>{
+    if(!mode) return;
+    if(mode === "w") applyLeftW(startVal + (e.clientX - startPos));
+    else applyNoteH(startVal - (e.clientY - startPos));
+  });
+  window.addEventListener("mouseup", ()=>{ mode = null; });
+  $("vdrag").addEventListener("dblclick", ()=>applyLeftW(360));
+  $("hdrag").addEventListener("dblclick", ()=>applyNoteH(240));
+})();
+
+/* ============ 顶部操作 ============ */
+async function changeDir(){
+  const d = $("dir").value.trim();
+  if(!d) return;
+  $("loading").style.display = "block";
+  try{
+    await api("/api/analyze_dir", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({dir:d})});
+    current = null; KNOWN.clear();
+    currentConst = null; currentType = "func";
+    histBack = []; histFwd = [];
+    $("srcHead").innerHTML = `<span class="muted">索引重建中…</span>`;
+    $("relBar").style.display = "none";
+    $("code").innerHTML = "";
+    $("fnNote").value = ""; $("fnNote").disabled = true;
+    $("addToOutline").style.display = "none";
+    setTimeout(init, 2000);
+  }catch(e){ alert("切换失败：" + e.message); $("loading").style.display = "none"; }
+}
+async function rebuild(){
+  $("loading").style.display = "block";
+  await api("/api/rebuild", {method:"POST"});
+  setTimeout(init, 2000);
+}
+async function exportOutline(withSource){
+  try{
+    const r = await api("/api/export", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({with_source: !!withSource})});
+    toast("大纲已导出：" + r.path);
+  }catch(e){ alert("导出失败：" + e.message); }
+}
+
+init();
+</script>
+</body>
+</html>
